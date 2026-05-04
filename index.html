@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arcane Retro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        /* --- ESTILOS BASE --- */
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #050505;
+            color: #fff;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #video-bg {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            object-fit: cover; z-index: -10;
+            filter: brightness(0.25) contrast(1.1) hue-rotate(280deg) saturate(0.8);
+            transform: scale(1.1);
+        }
+
+        /* Efeitos Visuais - Iniciam DESLIGADOS (display: none) */
+        #scanlines {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.5) 50%);
+            background-size: 100% 4px;
+            pointer-events: none; z-index: 1000;
+            display: none; /* DESLIGADO */
+        }
+
+        #vignette {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(ellipse at center, transparent 0%, rgba(0,0,0,0.7) 100%);
+            pointer-events: none; z-index: 999;
+            display: none; /* DESLIGADO */
+        }
+
+        /* --- LAYOUT DAS TELAS --- */
+        .screen {
+            display: none;
+            width: 100%; height: 100%;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative; z-index: 10;
+            padding: 20px;
+        }
+        .screen.active { display: flex; }
+
+        /* --- MENU PRINCIPAL --- */
+        .arcade-cabinet {
+            position: relative; width: 95%; max-width: 900px; padding: 60px 40px;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%);
+            border: 4px solid #333; border-radius: 20px;
+            box-shadow: 0 0 0 4px #000, 0 0 40px rgba(255, 0, 255, 0.15), inset 0 0 60px rgba(0,0,0,0.5);
+            display: flex; flex-direction: column; align-items: center;
+        }
+        .arcade-cabinet::before, .arcade-cabinet::after { content: "⚙"; position: absolute; font-size: 1.5rem; color: #555; text-shadow: 1px 1px 2px #000; }
+        .arcade-cabinet::before { top: 15px; left: 15px; }
+        .arcade-cabinet::after { top: 15px; right: 15px; }
+
+        .menu-title {
+            font-size: 3.5rem; margin-bottom: 10px; color: #fff; text-transform: uppercase;
+            text-shadow: 0 0 10px #ff00de, 0 0 20px #ff00de, 0 0 40px #ff00de, 4px 4px 0px #00f7ff;
+            animation: titleGlow 2s infinite alternate;
+        }
+        @keyframes titleGlow {
+            from { text-shadow: 0 0 10px #ff00de, 0 0 20px #ff00de, 0 0 40px #ff00de, 4px 4px 0px #00f7ff; opacity: 1; }
+            to { text-shadow: 0 0 20px #00f7ff, 0 0 40px #00f7ff, 4px 4px 0px #ff00de; opacity: 0.9; }
+        }
+        .menu-subtitle { font-size: 0.8rem; letter-spacing: 2px; color: #aaa; margin-bottom: 50px; border-bottom: 2px solid #333; padding-bottom: 10px; }
+
+        .menu-list { list-style: none; width: 100%; max-width: 500px; display: flex; flex-direction: column; gap: 15px; position: relative; z-index: 5; }
+        .menu-item {
+            font-size: 1.1rem; padding: 15px 20px; color: #888;
+            background: rgba(20, 20, 20, 0.9); border: 2px solid transparent;
+            cursor: pointer; transition: all 0.15s; position: relative; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .menu-item.selected {
+            color: #fff; background: rgba(30, 30, 30, 0.9); border-color: #00f7ff;
+            box-shadow: 0 0 15px rgba(0, 247, 255, 0.4), inset 0 0 10px rgba(0, 247, 255, 0.2);
+            text-shadow: 0 0 5px #fff; transform: scale(1.03);
+        }
+        .menu-item.selected::before { content: "▶"; position: absolute; left: 20px; color: #ff00de; animation: blink 0.8s infinite steps(1); }
+
+        .settings-row { justify-content: space-between; }
+        .settings-row .label { font-size: 0.9rem; }
+        .settings-row .value { color: #0ff; font-size: 0.9rem; }
+
+        #terms-link { position: fixed; bottom: 20px; right: 30px; font-size: 0.5rem; color: #444; cursor: pointer; z-index: 2000; transition: color 0.3s; }
+        #terms-link:hover { color: #fff; text-decoration: underline; }
+
+        /* --- TELA DE JOGO --- */
+        #game-wrapper { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        #game-canvas { background: #000; border: 4px solid #fff; box-shadow: 0 0 50px rgba(0, 255, 255, 0.2); width: 800px; height: 600px; max-width: 95vw; max-height: 80vh; image-rendering: pixelated; }
+
+        /* --- KEYBOARD VIRTUAL (NOME) --- */
+        .keyboard-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; max-width: 600px; margin: 0 auto; }
+        .key-btn {
+            background: #222; color: #fff; border: 2px solid #444;
+            padding: 10px; font-family: 'Press Start 2P'; font-size: 0.8rem;
+            cursor: pointer; text-align: center;
+        }
+        .key-btn.selected { background: #ff00de; border-color: #fff; box-shadow: 0 0 10px #ff00de; color: #000; }
+        .name-display { font-size: 2rem; letter-spacing: 10px; margin-bottom: 30px; color: #0ff; border-bottom: 4px solid #0ff; padding-bottom: 10px; display: inline-block; }
+
+        /* --- OVERLAYS --- */
+        #overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.95); display: none; justify-content: center; align-items: center; z-index: 50; }
+        #overlay.active { display: flex; }
+        .overlay-box { background: #111; border: 4px solid #ff00de; padding: 40px; text-align: center; max-width: 600px; width: 90%; box-shadow: 0 0 30px #ff00de; }
+        .overlay-title { font-size: 2rem; margin-bottom: 20px; color: #ff0055; text-shadow: 2px 2px 0 #000; }
+        .overlay-text { font-size: 0.9rem; margin-bottom: 30px; color: #fff; }
+        .scroll-box { background: #000; border: 2px solid #444; height: 300px; overflow-y: auto; padding: 20px; font-size: 0.6rem; line-height: 2; color: #bbb; text-align: left; margin-bottom: 20px; }
+        .scroll-box::-webkit-scrollbar { width: 8px; } .scroll-box::-webkit-scrollbar-track { background: #222; } .scroll-box::-webkit-scrollbar-thumb { background: #666; }
+
+        @keyframes blink { 50% { opacity: 0; } }
+        
+        @media (max-width: 600px) {
+            .menu-title { font-size: 1.8rem; } .menu-item { font-size: 0.8rem; } .arcade-cabinet { padding: 30px 20px; }
+            .keyboard-grid { grid-template-columns: repeat(6, 1fr); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Áudio (Autoplay tentará iniciar) -->
+    <audio id="bg-music" loop autoplay>
+        <source src="song.mpeg" type="audio/mpeg">
+    </audio>
+
+    <!-- Fundo e Efeitos (Desligados via CSS) -->
+    <video autoplay muted loop id="video-bg"><source src="fundo.mp4" type="video/mp4"></video>
+    <div id="scanlines"></div>
+    <div id="vignette"></div>
+    
+    <!-- Link Fixo Termos -->
+    <div id="terms-link" onclick="Engine.openTerms()">TERMOS E CONDIÇÕES</div>
+
+    <!-- TELA: MENU PRINCIPAL -->
+    <div id="screen-menu" class="screen active">
+        <div class="arcade-cabinet">
+            <h1 class="menu-title">ARCANE RETRO</h1>
+            <p class="menu-subtitle">SISTEMA DE ARCADE IMERSIVO v2.2</p>
+            <ul class="menu-list" id="main-menu-list">
+                <li class="menu-item selected" data-action="play">JOGAR</li>
+                <li class="menu-item" data-action="options">OPÇÕES</li>
+                <li class="menu-item" data-action="settings">CONFIGURAÇÕES</li>
+                <li class="menu-item" data-action="ranking">RANKING</li>
+                <li class="menu-item" data-action="shop">LOJA</li>
+                <li class="menu-item" data-action="exit">SAIR</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- TELA: SELEÇÃO DE JOGOS -->
+    <div id="screen-select" class="screen">
+        <div class="arcade-cabinet">
+            <h2 style="color: #0ff; margin-bottom: 30px; font-size: 1.5rem; text-shadow: 0 0 10px #0ff;">SELECIONE O JOGO</h2>
+            <ul class="menu-list" id="select-menu-list">
+                <li class="menu-item selected" data-game="snake">COBRA MORTAL</li>
+                <li class="menu-item" data-game="pong">PONG CLÁSSICO</li>
+                <li class="menu-item" data-game="reflex">TESTE DE REFLEXO</li>
+                <li class="menu-item" data-action="back">VOLTAR</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- TELA: INSERIR NOME -->
+    <div id="screen-name" class="screen">
+        <div class="arcade-cabinet">
+            <h2 style="color: #ff00de; margin-bottom: 10px; font-size: 1.2rem;">INSIRA SUAS INICIAIS</h2>
+            <div class="name-display" id="player-name-display">___</div>
+            <div class="keyboard-grid" id="keyboard-container"></div>
+            <p style="margin-top: 20px; font-size: 0.6rem; color: #555;">USE AS SETAS E ENTER PARA CONFIRMAR</p>
+        </div>
+    </div>
+
+    <!-- TELA: OPÇÕES (ÁUDIO) -->
+    <div id="screen-options" class="screen">
+        <div class="arcade-cabinet">
+            <h2 style="color: #ff00de; margin-bottom: 30px; font-size: 1.5rem;">OPÇÕES DE ÁUDIO</h2>
+            <ul class="menu-list" id="options-menu-list">
+                <li class="menu-item settings-row selected" data-setting="music">
+                    <span class="label">MÚSICA</span>
+                    <span class="value">80%</span>
+                </li>
+                <li class="menu-item settings-row" data-setting="sfx">
+                    <span class="label">EFEITOS SONOROS</span>
+                    <span class="value">100%</span>
+                </li>
+                <li class="menu-item" data-action="back">VOLTAR</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- TELA: CONFIGURAÇÕES (VÍDEO) -->
+    <div id="screen-settings" class="screen">
+        <div class="arcade-cabinet">
+            <h2 style="color: #0ff; margin-bottom: 30px; font-size: 1.5rem;">CONFIGURAÇÕES DE VÍDEO</h2>
+            <ul class="menu-list" id="settings-menu-list">
+                <!-- Valores iniciais atualizados para OFF -->
+                <li class="menu-item settings-row selected" data-setting="scanlines">
+                    <span class="label">EFEITO SCANLINE</span>
+                    <span class="value">OFF</span>
+                </li>
+                <li class="menu-item settings-row" data-setting="vignette">
+                    <span class="label">SOMBRA DE TELA</span>
+                    <span class="value">OFF</span>
+                </li>
+                <li class="menu-item settings-row" data-setting="difficulty">
+                    <span class="label">DIFICULDADE</span>
+                    <span class="value">NORMAL</span>
+                </li>
+                <li class="menu-item" data-action="back">VOLTAR</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- TELA: RANKING -->
+    <div id="screen-ranking" class="screen">
+        <div class="arcade-cabinet">
+            <h2 style="color: #ff0055; margin-bottom: 20px; font-size: 1.5rem;">RANKING GLOBAL</h2>
+            <div class="scroll-box" id="ranking-list"></div>
+            <ul class="menu-list">
+                <li class="menu-item selected" data-action="back">VOLTAR</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- TELA: LOJA -->
+    <div id="screen-shop" class="screen">
+        <div class="arcade-cabinet">
+            <h2 style="color: #ffd700; margin-bottom: 20px; font-size: 1.5rem;">LOJA DE ITENS</h2>
+            <p style="font-size:0.7rem; margin-bottom:20px; color:#aaa;">MOEDAS: 500 ARCS</p>
+            <ul class="menu-list" id="shop-list">
+                <li class="menu-item selected" data-action="buy">SKIN NEON (200 ARCS)</li>
+                <li class="menu-item" data-action="buy">MODO INFANTIL (GRÁTIS)</li>
+                <li class="menu-item" data-action="back">VOLTAR</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- TELA: TERMOS -->
+    <div id="screen-terms" class="screen">
+        <div class="arcade-cabinet">
+            <h2 style="color: #fff; margin-bottom: 20px; font-size: 1.2rem;">TERMOS E CONDIÇÕES</h2>
+            <div class="scroll-box">
+                <h3 style="color: #fff; margin-bottom: 10px;">CONTRATO DE LICENÇA</h3>
+                <p>1. Aceitação dos Termos...</p>
+            </div>
+            <ul class="menu-list">
+                <li class="menu-item selected" data-action="back">ACEITO OS TERMOS</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- TELA: JOGO -->
+    <div id="screen-game" class="screen">
+        <div id="game-wrapper">
+            <canvas id="game-canvas"></canvas>
+        </div>
+    </div>
+
+    <!-- OVERLAY DE PAUSE / GAME OVER -->
+    <div id="overlay">
+        <div class="overlay-box">
+            <h2 class="overlay-title" id="overlay-title">PAUSADO</h2>
+            <p class="overlay-text" id="overlay-text">O jogo está congelado.</p>
+            <ul class="menu-list" id="overlay-menu-list"></ul>
+        </div>
+    </div>
+
+    <script>
+        /* =======================================================
+           ENGINE PRINCIPAL DO ARCADE
+           ======================================================= */
+
+        // --- GERENCIAMENTO DE DADOS (LOCALSTORAGE) ---
+        const Data = {
+            getKey: (game) => `arcane_scores_${game}`,
+            getScores: (game) => {
+                const data = localStorage.getItem(Data.getKey(game));
+                return data ? JSON.parse(data) : [];
+            },
+            addScore: (game, name, score) => {
+                let scores = Data.getScores(game);
+                scores.push({ name, score, date: new Date().toISOString() });
+                scores.sort((a, b) => b.score - a.score);
+                scores = scores.slice(0, 10);
+                localStorage.setItem(Data.getKey(game), JSON.stringify(scores));
+            }
+        };
+
+        // --- ENGINE ---
+        const Engine = {
+            state: 'MENU',
+            currentGame: null,
+            currentName: 'AAA',
+            selectedIndex: 0,
+            keyboardIndex: 0,
+            
+            screens: {
+                menu: document.getElementById('screen-menu'),
+                select: document.getElementById('screen-select'),
+                name: document.getElementById('screen-name'),
+                options: document.getElementById('screen-options'),
+                settings: document.getElementById('screen-settings'),
+                ranking: document.getElementById('screen-ranking'),
+                shop: document.getElementById('screen-shop'),
+                terms: document.getElementById('screen-terms'),
+                game: document.getElementById('screen-game')
+            },
+            
+            // Configurações Iniciais (Scanlines e Vignette desligados)
+            settings: { scanlines: false, vignette: false, difficulty: 'NORMAL', music: 80, sfx: 100 },
+            optionsValues: {
+                music: ['0%', '20%', '40%', '60%', '80%', '100%'],
+                sfx: ['0%', '20%', '40%', '60%', '80%', '100%']
+            },
+
+            keys: { up: false, down: false, left: false, right: false, enter: false },
+            lastAxisTime: 0,
+
+            init() {
+                // Tentar forçar áudio
+                const bgMusic = document.getElementById('bg-music');
+                bgMusic.volume = this.settings.music / 100;
+                
+                // Desbloquear áudio na primeira interação
+                const unlockAudio = () => {
+                    if (bgMusic.paused) bgMusic.play().catch(e => console.log("Autoplay bloqueado"));
+                    document.removeEventListener('click', unlockAudio);
+                    document.removeEventListener('keydown', unlockAudio);
+                };
+                document.addEventListener('click', unlockAudio);
+                document.addEventListener('keydown', unlockAudio);
+
+                window.addEventListener('keydown', (e) => this.handleKeyDown(e));
+                requestAnimationFrame(() => this.gameLoop());
+                
+                // Aplicar configurações iniciais (esconder efeitos)
+                this.applySettings(); 
+            },
+
+            gameLoop() {
+                this.pollGamepad();
+                requestAnimationFrame(() => this.gameLoop());
+            },
+
+            // --- CONTROLES ---
+            pollGamepad() {
+                const gp = navigator.getGamepads ? navigator.getGamepads()[0] : null;
+                if (!gp) return;
+                const now = Date.now();
+                const threshold = 200;
+
+                if (Math.abs(gp.axes[1]) > 0.5 && now - this.lastAxisTime > threshold) {
+                    if (gp.axes[1] < -0.5) this.processInput('up');
+                    if (gp.axes[1] > 0.5) this.processInput('down');
+                    this.lastAxisTime = now;
+                }
+                if (Math.abs(gp.axes[0]) > 0.5 && now - this.lastAxisTime > threshold) {
+                    if (gp.axes[0] < -0.5) this.processInput('left');
+                    if (gp.axes[0] > 0.5) this.processInput('right');
+                    this.lastAxisTime = now;
+                }
+                if (gp.buttons[9] && gp.buttons[9].pressed) {
+                    if (!this.keys.enter) { this.processInput('enter'); this.keys.enter = true; }
+                } else { this.keys.enter = false; }
+            },
+
+            handleKeyDown(e) {
+                const key = e.key;
+                if (['ArrowUp', 'w', 'W'].includes(key)) this.processInput('up');
+                if (['ArrowDown', 's', 'S'].includes(key)) this.processInput('down');
+                if (['ArrowLeft', 'a', 'A'].includes(key)) this.processInput('left');
+                if (['ArrowRight', 'd', 'D'].includes(key)) this.processInput('right');
+                if (['Enter', ' '].includes(key)) this.processInput('enter');
+                if (['Escape', 'p', 'P'].includes(key)) this.processInput('escape');
+            },
+
+            processInput(action) {
+                if (this.state === 'NAME_ENTRY') { this.handleNameInput(action); return; }
+
+                if (this.state === 'PLAYING') {
+                    if (action === 'escape' || action === 'enter') this.togglePause();
+                    else if (GameLogic.handleInput) GameLogic.handleInput(action);
+                    return;
+                }
+                if (this.state === 'PAUSED' || this.state === 'GAMEOVER') {
+                    this.navigateMenu('overlay-menu-list', action);
+                    return;
+                }
+
+                let activeListId = null;
+                if (this.state === 'MENU') activeListId = 'main-menu-list';
+                else if (this.state === 'SELECT') activeListId = 'select-menu-list';
+                else if (this.state === 'OPTIONS') activeListId = 'options-menu-list';
+                else if (this.state === 'SETTINGS') activeListId = 'settings-menu-list';
+                else if (this.state === 'SHOP') activeListId = 'shop-list';
+                else if (this.state === 'RANKING' || this.state === 'TERMS') activeListId = 'main-menu-list';
+
+                if (activeListId) this.navigateMenu(activeListId, action);
+            },
+
+            navigateMenu(listId, action) {
+                const list = document.getElementById(listId);
+                const items = list.querySelectorAll('.menu-item');
+                
+                if (action === 'up') { this.selectedIndex--; if (this.selectedIndex < 0) this.selectedIndex = items.length - 1; this.updateSelection(items); }
+                else if (action === 'down') { this.selectedIndex++; if (this.selectedIndex >= items.length) this.selectedIndex = 0; this.updateSelection(items); }
+                else if (action === 'left') this.modifySetting(list, -1);
+                else if (action === 'right') this.modifySetting(list, 1);
+                else if (action === 'enter') items[this.selectedIndex].click();
+            },
+
+            updateSelection(items) {
+                items.forEach((item, idx) => {
+                    item.classList.toggle('selected', idx === this.selectedIndex);
+                    if (idx === this.selectedIndex) item.scrollIntoView({ block: 'nearest' });
+                });
+            },
+
+            modifySetting(list, direction) {
+                const item = list.querySelectorAll('.menu-item')[this.selectedIndex];
+                const setting = item.getAttribute('data-setting');
+                if (!setting) return;
+
+                const valSpan = item.querySelector('.value');
+                const bgMusic = document.getElementById('bg-music');
+                
+                if (setting === 'scanlines' || setting === 'vignette') {
+                    this.settings[setting] = !this.settings[setting];
+                    valSpan.innerText = this.settings[setting] ? 'ON' : 'OFF';
+                } else if (setting === 'difficulty') {
+                    const levels = ['NORMAL', 'HARD', 'IMPOSSIBLE'];
+                    let idx = levels.indexOf(this.settings.difficulty);
+                    idx = (idx + direction + levels.length) % levels.length;
+                    this.settings.difficulty = levels[idx];
+                    valSpan.innerText = this.settings.difficulty;
+                } else if (this.optionsValues[setting]) {
+                    const vals = this.optionsValues[setting];
+                    let idx = vals.indexOf(this.settings[setting]);
+                    idx = (idx + direction + vals.length) % vals.length;
+                    this.settings[setting] = vals[idx];
+                    valSpan.innerText = vals[idx];
+                    
+                    if (setting === 'music') {
+                        const vol = parseInt(vals[idx]) / 100;
+                        bgMusic.volume = vol;
+                    }
+                }
+                this.applySettings();
+            },
+
+            applySettings() {
+                document.getElementById('scanlines').style.display = this.settings.scanlines ? 'block' : 'none';
+                document.getElementById('vignette').style.display = this.settings.vignette ? 'block' : 'none';
+            },
+
+            // --- SISTEMA DE NOME ---
+            initNameEntry(gameName) {
+                this.currentGame = gameName;
+                this.state = 'NAME_ENTRY';
+                this.currentName = '';
+                this.keyboardIndex = 0;
+                
+                const container = document.getElementById('keyboard-container');
+                container.innerHTML = '';
+                const keys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_DEL_END".split('');
+                
+                keys.forEach((k, i) => {
+                    const div = document.createElement('div');
+                    div.className = 'key-btn' + (i === 0 ? ' selected' : '');
+                    div.innerText = k === '_DEL' ? 'DEL' : (k === '_END' ? 'OK' : k);
+                    div.dataset.key = k;
+                    container.appendChild(div);
+                });
+
+                this.updateNameDisplay();
+                this.switchScreen('name');
+            },
+
+            handleNameInput(action) {
+                const keys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_DEL_END";
+                const keyElements = document.querySelectorAll('.key-btn');
+                const cols = 10;
+
+                if (action === 'up') this.keyboardIndex = (this.keyboardIndex - cols + keys.length) % keys.length;
+                if (action === 'down') this.keyboardIndex = (this.keyboardIndex + cols) % keys.length;
+                if (action === 'left') this.keyboardIndex = (this.keyboardIndex === 0) ? keys.length - 1 : this.keyboardIndex - 1;
+                if (action === 'right') this.keyboardIndex = (this.keyboardIndex === keys.length - 1) ? 0 : this.keyboardIndex + 1;
+                
+                if (action === 'enter') {
+                    this.pressKey(keys[this.keyboardIndex]);
+                    return;
+                }
+
+                keyElements.forEach((el, i) => el.classList.toggle('selected', i === this.keyboardIndex));
+            },
+
+            pressKey(key) {
+                if (key === '_END') {
+                    if (this.currentName.length === 0) this.currentName = 'AAA';
+                    this.launchGame(this.currentGame);
+                } else if (key === '_DEL') {
+                    this.currentName = this.currentName.slice(0, -1);
+                    this.updateNameDisplay();
+                } else {
+                    if (this.currentName.length < 3) {
+                        this.currentName += key;
+                        this.updateNameDisplay();
+                        
+                        // INÍCIO AUTOMÁTICO APÓS 3 LETRAS
+                        if (this.currentName.length === 3) {
+                            setTimeout(() => this.launchGame(this.currentGame), 300);
+                        }
+                    }
+                }
+            },
+
+            updateNameDisplay() {
+                let display = this.currentName;
+                while (display.length < 3) display += '_';
+                document.getElementById('player-name-display').innerText = display;
+            },
+
+            // --- TRANSIÇÕES ---
+            switchScreen(screenName) {
+                Object.values(this.screens).forEach(el => el.classList.remove('active'));
+                if (this.screens[screenName]) this.screens[screenName].classList.add('active');
+                this.selectedIndex = 0;
+                setTimeout(() => {
+                    const activeScreen = this.screens[screenName];
+                    if(activeScreen) {
+                         const items = activeScreen.querySelectorAll('.menu-item');
+                         if(items.length > 0) this.updateSelection(items);
+                    }
+                }, 10);
+            },
+
+            openTerms() { this.state = 'TERMS'; this.switchScreen('terms'); },
+            
+            openRanking() {
+                const listEl = document.getElementById('ranking-list');
+                let html = "<h3 style='color:#0ff'>COBRA MORTAL</h3>";
+                let scores = Data.getScores('snake');
+                if(scores.length === 0) html += "<p style='color:#555'>NENHUMA PONTUAÇÃO</p>";
+                else scores.forEach(s => html += `<p>${s.name} ..... ${s.score}</p>`);
+
+                html += "<h3 style='color:#0ff; margin-top:10px;'>PONG</h3>";
+                scores = Data.getScores('pong');
+                if(scores.length === 0) html += "<p style='color:#555'>NENHUMA PONTUAÇÃO</p>";
+                else scores.forEach(s => html += `<p>${s.name} ..... ${s.score}</p>`);
+
+                listEl.innerHTML = html;
+                this.state = 'RANKING';
+                this.switchScreen('ranking');
+            },
+
+            togglePause() {
+                const overlay = document.getElementById('overlay');
+                const title = document.getElementById('overlay-title');
+                const text = document.getElementById('overlay-text');
+                const menuList = document.getElementById('overlay-menu-list');
+
+                if (this.state === 'PAUSED') {
+                    this.state = 'PLAYING';
+                    overlay.classList.remove('active');
+                    if (GameLogic.resume) GameLogic.resume();
+                } else if (this.state === 'PLAYING') {
+                    this.state = 'PAUSED';
+                    title.innerText = "PAUSADO";
+                    text.innerText = "SISTEMA EM ESPERA";
+                    menuList.innerHTML = `<li class="menu-item selected" data-action="resume">CONTINUAR</li><li class="menu-item" data-action="quit">MENU PRINCIPAL</li>`;
+                    this.selectedIndex = 0;
+                    this.updateSelection(menuList.querySelectorAll('.menu-item'));
+                    overlay.classList.add('active');
+                    if (GameLogic.stop) GameLogic.stop();
+                }
+            },
+
+            showGameOver(score) {
+                const overlay = document.getElementById('overlay');
+                const title = document.getElementById('overlay-title');
+                const text = document.getElementById('overlay-text');
+                const menuList = document.getElementById('overlay-menu-list');
+
+                this.state = 'GAMEOVER';
+                Data.addScore(this.currentGame, this.currentName, score);
+
+                title.innerText = "GAME OVER";
+                text.innerText = `${this.currentName} FEZ: ${score} PTS`;
+                menuList.innerHTML = `<li class="menu-item selected" data-action="retry">TENTAR NOVAMENTE</li><li class="menu-item" data-action="quit">MENU PRINCIPAL</li>`;
+                this.selectedIndex = 0;
+                this.updateSelection(menuList.querySelectorAll('.menu-item'));
+                overlay.classList.add('active');
+            },
+
+            handleMenuAction(action, element) {
+                if (action === 'play') { this.state = 'SELECT'; this.switchScreen('select'); }
+                else if (action === 'options') { this.state = 'OPTIONS'; this.switchScreen('options'); }
+                else if (action === 'settings') { this.state = 'SETTINGS'; this.switchScreen('settings'); }
+                else if (action === 'ranking') { this.openRanking(); }
+                else if (action === 'shop') { this.state = 'SHOP'; this.switchScreen('shop'); }
+                else if (action === 'exit') { 
+                    document.body.innerHTML = "<div style='display:flex;justify-content:center;align-items:center;height:100vh;width:100vw;background:black;color:white;font-family:monospace;font-size:20px;text-align:center;'>Obrigado por jogar!<br>Arcane Retro</div>";
+                }
+                else if (action === 'back') { this.state = 'MENU'; this.switchScreen('menu'); }
+                else if (action === 'resume') { this.togglePause(); }
+                else if (action === 'quit') {
+                    document.getElementById('overlay').classList.remove('active');
+                    this.state = 'MENU';
+                    this.currentGame = null;
+                    if(GameLogic.destroy) GameLogic.destroy();
+                    this.switchScreen('menu');
+                }
+                else if (action === 'retry') {
+                    document.getElementById('overlay').classList.remove('active');
+                    this.state = 'PLAYING';
+                    this.launchGame(this.currentGame);
+                }
+                else if (action === 'buy') { alert("Sistema de compra indisponível na demo."); }
+            },
+
+            launchGame(gameName) {
+                this.state = 'PLAYING';
+                this.switchScreen('game');
+                
+                const canvas = document.getElementById('game-canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = 800; canvas.height = 600;
+
+                if (gameName === 'snake') GameLogic.initSnake(canvas, ctx, this);
+                if (gameName === 'pong') GameLogic.initPong(canvas, ctx, this);
+                if (gameName === 'reflex') GameLogic.initReflex(canvas, ctx, this);
+            }
+        };
+
+        /* =======================================================
+           LÓGICA DOS JOGOS
+           ======================================================= */
+        const GameLogic = {
+            interval: null, animationFrame: null, activeGame: null, engine: null, canvas: null, ctx: null,
+            
+            clear() { clearInterval(this.interval); cancelAnimationFrame(this.animationFrame); this.interval = null; this.animationFrame = null; this.activeGame = null; },
+            stop() { if(this.activeGame === 'reflex') return; this.clear(); },
+            resume() { 
+                if (this.activeGame === 'snake') this.startSnakeLoop();
+                if (this.activeGame === 'pong') this.startPongLoop();
+            },
+            destroy() { this.clear(); window.clearTimeout(this.reflexTimer); },
+            handleInput(action) {
+                if (this.activeGame === 'snake') this.handleSnakeInput(action);
+                if (this.activeGame === 'pong') this.handlePongInput(action);
+                if (this.activeGame === 'reflex') this.handleReflexInput(action);
+            },
+
+            // --- SNAKE ---
+            snake: { body: [], dir: {x:1, y:0}, nextDir: {x:1, y:0}, food: {}, score: 0 },
+            initSnake(canvas, ctx, engine) {
+                this.activeGame = 'snake'; this.engine = engine; this.canvas = canvas; this.ctx = ctx;
+                const gridSize = 20; this.gridW = canvas.width / gridSize; this.gridH = canvas.height / gridSize;
+                this.snake.body = [{x: 5, y: 5}, {x: 4, y: 5}, {x: 3, y: 5}];
+                this.snake.dir = {x: 1, y: 0}; this.snake.nextDir = {x: 1, y: 0}; this.snake.score = 0;
+                this.spawnFood();
+                this.startSnakeLoop();
+            },
+            startSnakeLoop() {
+                const speed = this.engine.settings.difficulty === 'HARD' ? 80 : (this.engine.settings.difficulty === 'IMPOSSIBLE' ? 50 : 120);
+                this.interval = setInterval(() => this.updateSnake(), speed);
+            },
+            spawnFood() {
+                let valid = false; let newFood;
+                while (!valid) {
+                    newFood = { x: Math.floor(Math.random() * this.gridW), y: Math.floor(Math.random() * this.gridH) };
+                    valid = !this.snake.body.some(seg => seg.x === newFood.x && seg.y === newFood.y);
+                }
+                this.snake.food = newFood;
+            },
+            handleSnakeInput(action) {
+                const d = this.snake.dir;
+                if (action === 'up' && d.y === 0) this.snake.nextDir = {x: 0, y: -1};
+                if (action === 'down' && d.y === 0) this.snake.nextDir = {x: 0, y: 1};
+                if (action === 'left' && d.x === 0) this.snake.nextDir = {x: -1, y: 0};
+                if (action === 'right' && d.x === 0) this.snake.nextDir = {x: 1, y: 0};
+            },
+            updateSnake() {
+                this.snake.dir = this.snake.nextDir;
+                const head = { ...this.snake.body[0] };
+                head.x += this.snake.dir.x; head.y += this.snake.dir.y;
+                if (head.x < 0 || head.x >= this.gridW || head.y < 0 || head.y >= this.gridH || this.snake.body.some(seg => seg.x === head.x && seg.y === head.y)) {
+                    this.engine.showGameOver(this.snake.score); this.stop(); return;
+                }
+                this.snake.body.unshift(head);
+                if (head.x === this.snake.food.x && head.y === this.snake.food.y) { this.snake.score += 10; this.spawnFood(); } else { this.snake.body.pop(); }
+                this.drawSnake();
+            },
+            drawSnake() {
+                const ctx = this.ctx; const size = 20;
+                ctx.fillStyle = '#111'; ctx.fillRect(0, 0, 800, 600);
+                ctx.strokeStyle = '#222'; ctx.beginPath();
+                for(let i=0; i<=800; i+=size) { ctx.moveTo(i, 0); ctx.lineTo(i, 600); } for(let i=0; i<=600; i+=size) { ctx.moveTo(0, i); ctx.lineTo(800, i); } ctx.stroke();
+                ctx.fillStyle = '#ff0055'; ctx.fillRect(this.snake.food.x * size, this.snake.food.y * size, size, size);
+                ctx.fillStyle = '#0ff';
+                this.snake.body.forEach((seg, i) => { if (i === 0) ctx.fillStyle = '#fff'; ctx.fillRect(seg.x * size + 1, seg.y * size + 1, size - 2, size - 2); ctx.fillStyle = '#0ff'; });
+                ctx.fillStyle = '#fff'; ctx.font = "20px 'Press Start 2P'"; ctx.fillText(`PLAYER: ${this.engine.currentName}`, 20, 30);
+                ctx.fillText(`SCORE: ${this.snake.score}`, 600, 30);
+            },
+
+            // --- PONG ---
+            pong: { ball: {}, paddle1: {}, paddle2: {}, score1: 0, score2: 0 },
+            initPong(canvas, ctx, engine) {
+                this.activeGame = 'pong'; this.engine = engine; this.canvas = canvas; this.ctx = ctx;
+                this.pong.ball = { x: 400, y: 300, vx: 5, vy: 5, r: 10 };
+                this.pong.paddle1 = { x: 20, y: 250, w: 15, h: 100 }; this.pong.paddle2 = { x: 765, y: 250, w: 15, h: 100 };
+                this.pong.score1 = 0; this.pong.score2 = 0;
+                this.startPongLoop();
+            },
+            startPongLoop() {
+                const loop = () => { if(this.activeGame !== 'pong') return; this.updatePong(); this.drawPong(); this.animationFrame = requestAnimationFrame(loop); };
+                loop();
+            },
+            handlePongInput(action) {
+                const speed = 30; if (action === 'up') this.pong.paddle1.y -= speed; if (action === 'down') this.pong.paddle1.y += speed;
+                if(this.pong.paddle1.y < 0) this.pong.paddle1.y = 0; if(this.pong.paddle1.y > 500) this.pong.paddle1.y = 500;
+            },
+            updatePong() {
+                const b = this.pong.ball; const p2 = this.pong.paddle2;
+                b.x += b.vx; b.y += b.vy;
+                if (b.y < 0 || b.y > 600) b.vy *= -1;
+                if (b.x < 40 && b.y > this.pong.paddle1.y && b.y < this.pong.paddle1.y + 100) { b.vx *= -1; b.x = 40; }
+                if (b.x > 760 && b.y > p2.y && b.y < p2.y + 100) { b.vx *= -1; b.x = 760; }
+                if (b.x < 0) { this.pong.score2++; this.resetBall(); } if (b.x > 800) { this.pong.score1++; this.resetBall(); }
+                const targetY = b.y - 50; if (p2.y < targetY) p2.y += 4; if (p2.y > targetY) p2.y -= 4;
+                if (this.pong.score1 >= 5) { this.engine.showGameOver(this.pong.score1 * 100); this.stop(); } 
+                else if (this.pong.score2 >= 5) { this.engine.showGameOver(this.pong.score1 * 100); this.stop(); }
+            },
+            resetBall() { this.pong.ball.x = 400; this.pong.ball.y = 300; this.pong.ball.vx = (Math.random() > 0.5 ? 1 : -1) * 5; this.pong.ball.vy = (Math.random() * 2 - 1) * 5; },
+            drawPong() {
+                const ctx = this.ctx; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 800, 600);
+                ctx.setLineDash([10, 10]); ctx.strokeStyle = '#333'; ctx.beginPath(); ctx.moveTo(400, 0); ctx.lineTo(400, 600); ctx.stroke(); ctx.setLineDash([]);
+                ctx.fillStyle = '#fff'; ctx.fillRect(this.pong.paddle1.x, this.pong.paddle1.y, 15, 100); ctx.fillRect(this.pong.paddle2.x, this.pong.paddle2.y, 15, 100);
+                ctx.beginPath(); ctx.arc(this.pong.ball.x, this.pong.ball.y, 10, 0, Math.PI*2); ctx.fill();
+                ctx.font = "40px 'Press Start 2P'"; ctx.fillText(this.pong.score1, 300, 50); ctx.fillText(this.pong.score2, 450, 50);
+                ctx.font = "12px 'Press Start 2P'"; ctx.fillText(this.engine.currentName, 20, 30);
+            },
+
+            // --- REFLEX ---
+            reflex: { state: 'wait', startTime: 0, score: 0 }, reflexTimer: null,
+            initReflex(canvas, ctx, engine) {
+                this.activeGame = 'reflex'; this.engine = engine; this.canvas = canvas; this.ctx = ctx;
+                this.reflex.state = 'wait'; this.drawReflex('ESPERE...', 'red');
+                window.clearTimeout(this.reflexTimer);
+                this.reflexTimer = setTimeout(() => { if(this.activeGame !== 'reflex') return; this.reflex.state = 'click'; this.reflex.startTime = Date.now(); this.drawReflex('CLIQUE!', '#0f0'); }, Math.random() * 3000 + 2000);
+            },
+            handleReflexInput() {
+                if (this.reflex.state === 'click') {
+                    const time = Date.now() - this.reflex.startTime; this.reflex.state = 'result'; this.drawReflex(`${time} ms`, '#00f');
+                    setTimeout(() => this.engine.showGameOver(time), 1000);
+                } else if (this.reflex.state === 'wait') { window.clearTimeout(this.reflexTimer); this.drawReflex('CEDO!', '#ff0'); setTimeout(() => this.engine.showGameOver(0), 1000); }
+            },
+            drawReflex(text, color) {
+                const ctx = this.ctx; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 800, 600);
+                ctx.fillStyle = color; ctx.fillRect(200, 150, 400, 300);
+                ctx.font = "40px 'Press Start 2P'"; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(text, 400, 310); ctx.textAlign = 'left';
+            }
+        };
+
+        // --- INICIALIZAÇÃO ---
+        Engine.init();
+        
+        document.body.addEventListener('click', (e) => {
+            const item = e.target.closest('.menu-item');
+            if (item) {
+                const action = item.getAttribute('data-action');
+                const game = item.getAttribute('data-game');
+                
+                const list = item.parentElement;
+                const items = list.querySelectorAll('.menu-item');
+                items.forEach(i => i.classList.remove('selected'));
+                item.classList.add('selected');
+                
+                if (game) Engine.initNameEntry(game);
+                else if (action) Engine.handleMenuAction(action, item);
+            }
+        });
+
+        document.getElementById('terms-link').addEventListener('click', () => Engine.openTerms());
+
+    </script>
+</body>
+</html>
